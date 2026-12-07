@@ -105,6 +105,11 @@ const DEFAULT_PROFILE: PublicCompanyProfilePayload = {
       'Halo! Ada yang bisa kami bantu terkait layanan korporasi, penawaran proyek, atau verifikasi dokumen?',
     whatsappDefaultMessage:
       'Halo tim, saya ingin berkonsultasi mengenai layanan dan penawaran perusahaan.',
+    socialLinks: [
+      'https://www.linkedin.com/company/samztekno',
+      'https://www.instagram.com/samztekno',
+      'https://github.com/samztekno',
+    ],
   },
   services: [
     {
@@ -135,6 +140,48 @@ const DEFAULT_PROFILE: PublicCompanyProfilePayload = {
     issuedDocumentsCount: 4,
   },
 };
+
+function sanitizeSocialUrls(urls?: string[]): string[] {
+  if (!Array.isArray(urls) || urls.length === 0) {
+    return DEFAULT_PROFILE.company.socialLinks;
+  }
+  const clean = urls
+    .map((u) => String(u || '').trim())
+    .filter((u) => {
+      try {
+        const parsed = new URL(u);
+        return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+      } catch {
+        return false;
+      }
+    });
+  return clean.length > 0 ? clean : DEFAULT_PROFILE.company.socialLinks;
+}
+
+function normalizeTelLink(phone: string): string {
+  const cleaned = String(phone || '').replace(/[^\d+]/g, '');
+  if (!cleaned) return '';
+  if (cleaned.startsWith('0')) return `+62${cleaned.slice(1)}`;
+  return cleaned.startsWith('+') ? cleaned : `+${cleaned}`;
+}
+
+type PublicViewRoute =
+  | '/'
+  | '/tentang'
+  | '/layanan'
+  | '/kontak'
+  | '/syarat-ketentuan'
+  | '/kebijakan-privasi';
+
+function resolveClientPublicRoute(pathname: string): PublicViewRoute {
+  const norm = pathname.replace(/\/+$/, '').toLowerCase() || '/';
+  if (norm === '/tentang' || norm === '/about') return '/tentang';
+  if (norm === '/layanan' || norm === '/services') return '/layanan';
+  if (norm === '/kontak' || norm === '/contact') return '/kontak';
+  if (norm === '/syarat-ketentuan' || norm === '/terms') return '/syarat-ketentuan';
+  if (norm === '/kebijakan-privasi' || norm === '/privacy') return '/kebijakan-privasi';
+  return '/';
+}
 
 function mergeCompanyWithDefaults(
   raw?: Partial<CompanyProfile> | Partial<PublicCompanyProfilePayload['company']>
@@ -173,6 +220,7 @@ function mergeCompanyWithDefaults(
     whatsappLabel: raw?.whatsappLabel || def.whatsappLabel,
     whatsappGreeting: raw?.whatsappGreeting || def.whatsappGreeting,
     whatsappDefaultMessage: raw?.whatsappDefaultMessage || def.whatsappDefaultMessage,
+    socialLinks: sanitizeSocialUrls(raw?.socialLinks),
   };
 }
 
@@ -190,6 +238,10 @@ export const LoginView: React.FC<LoginViewProps> = ({
   const [opsImgFailed, setOpsImgFailed] = useState(false);
   const [deliveryImgFailed, setDeliveryImgFailed] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [publicRoute, setPublicRoute] = useState<PublicViewRoute>(() => {
+    if (previewCompany || typeof window === 'undefined') return '/';
+    return resolveClientPublicRoute(window.location.pathname);
+  });
 
   // Portal Login Modal state
   const [loginModalOpen, setLoginModalOpen] = useState(false);
@@ -273,6 +325,56 @@ export const LoginView: React.FC<LoginViewProps> = ({
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [loginModalOpen, waOpen]);
+
+  useEffect(() => {
+    if (previewCompany || typeof window === 'undefined') return;
+    const handlePop = () => {
+      setPublicRoute(resolveClientPublicRoute(window.location.pathname));
+    };
+    window.addEventListener('popstate', handlePop);
+    return () => window.removeEventListener('popstate', handlePop);
+  }, [previewCompany]);
+
+  useEffect(() => {
+    if (previewCompany || typeof window === 'undefined') return;
+    const routeSectionMap: Partial<Record<PublicViewRoute, string>> = {
+      '/tentang': 'tentang',
+      '/layanan': 'layanan',
+      '/kontak': 'kontak',
+    };
+    const sectionId = routeSectionMap[publicRoute];
+    if (sectionId) {
+      const timer = window.setTimeout(() => {
+        document.getElementById(sectionId)?.scrollIntoView({ behavior: 'smooth' });
+      }, 60);
+      return () => window.clearTimeout(timer);
+    }
+  }, [publicRoute, previewCompany]);
+
+  const navigatePublicRoute = (
+    e: React.MouseEvent<HTMLAnchorElement> | null,
+    targetRoute: PublicViewRoute,
+    sectionId?: string
+  ) => {
+    if (e) e.preventDefault();
+    setMobileNavOpen(false);
+    setPublicRoute(targetRoute);
+    if (!previewCompany && typeof window !== 'undefined') {
+      const nextUrl = targetRoute === '/' && sectionId && sectionId !== 'beranda'
+        ? `/#${sectionId}`
+        : targetRoute;
+      window.history.pushState({}, '', nextUrl);
+    }
+    if (targetRoute === '/syarat-ketentuan' || targetRoute === '/kebijakan-privasi') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } else if (sectionId) {
+      window.setTimeout(() => {
+        document.getElementById(sectionId)?.scrollIntoView({ behavior: 'smooth' });
+      }, 50);
+    } else {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
 
   const handleFormSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -395,14 +497,44 @@ export const LoginView: React.FC<LoginViewProps> = ({
     company.whatsappNumber || company.phone,
     waDraftMessage || company.whatsappDefaultMessage
   );
+  const telHref = normalizeTelLink(company.phone);
 
-  const navLinks = [
-    { href: '#tentang', label: 'Tentang', visible: true },
-    { href: '#layanan', label: 'Layanan', visible: company.showServicesSection },
-    { href: '#portofolio', label: 'Portofolio', visible: company.showPortfolioSection },
-    { href: '#verifikasi', label: 'Verifikasi', visible: company.showVerifySection },
-    { href: '#kontak', label: 'Kontak', visible: company.showContactSection },
-  ].filter((item) => item.visible);
+  const navLinks: Array<{
+    href: string;
+    label: string;
+    route?: PublicViewRoute;
+    sectionId?: string;
+    isVerify?: boolean;
+  }> = [
+    { href: '/tentang', label: 'Tentang', route: '/tentang', sectionId: 'tentang' },
+    ...(company.showServicesSection
+      ? [{ href: '/layanan', label: 'Layanan', route: '/layanan' as PublicViewRoute, sectionId: 'layanan' }]
+      : []),
+    ...(company.showPortfolioSection
+      ? [{ href: '/#portofolio', label: 'Portofolio', route: '/' as PublicViewRoute, sectionId: 'portofolio' }]
+      : []),
+    ...(company.showVerifySection
+      ? [{ href: '/verifikasi', label: 'Verifikasi', isVerify: true }]
+      : []),
+    ...(company.showContactSection
+      ? [{ href: '/kontak', label: 'Kontak', route: '/kontak' as PublicViewRoute, sectionId: 'kontak' }]
+      : []),
+  ];
+
+  const handleNavClick = (
+    e: React.MouseEvent<HTMLAnchorElement>,
+    nav: (typeof navLinks)[number]
+  ) => {
+    if (nav.isVerify) {
+      if (!previewCompany && onOpenVerify) {
+        e.preventDefault();
+        setMobileNavOpen(false);
+        onOpenVerify('');
+      }
+      return;
+    }
+    navigatePublicRoute(e, nav.route || '/', nav.sectionId);
+  };
 
   return (
     <div className="min-h-screen bg-zinc-950 text-zinc-100">
@@ -424,18 +556,20 @@ export const LoginView: React.FC<LoginViewProps> = ({
         <div className="max-w-6xl mx-auto h-16 px-4 sm:px-6 flex items-center justify-between gap-8">
           {/* Zone 1: Single text element wordmark */}
           <a
-            href="#beranda"
+            href="/"
+            onClick={(e) => navigatePublicRoute(e, '/', 'beranda')}
             className="text-base sm:text-lg font-bold tracking-tight text-zinc-50 hover:text-[#E5C158] transition-colors whitespace-nowrap shrink-0 truncate max-w-[220px] sm:max-w-none"
           >
             {company.name}
           </a>
 
           {/* Zone 2: 4-5 concise single-line nav links */}
-          <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-zinc-400">
+          <nav aria-label="Navigasi Utama" className="hidden md:flex items-center gap-6 text-sm font-medium text-zinc-400">
             {navLinks.map((nav) => (
               <a
                 key={nav.href}
                 href={nav.href}
+                onClick={(e) => handleNavClick(e, nav)}
                 className="hover:text-[#E5C158] hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
               >
                 {nav.label}
@@ -472,12 +606,12 @@ export const LoginView: React.FC<LoginViewProps> = ({
 
         {/* Mobile Nav Drawer */}
         {mobileNavOpen && (
-          <nav className="md:hidden border-t border-zinc-800 bg-zinc-950 px-4 py-3 flex flex-col gap-2 text-sm font-medium text-zinc-300">
+          <nav aria-label="Navigasi Mobile" className="md:hidden border-t border-zinc-800 bg-zinc-950 px-4 py-3 flex flex-col gap-2 text-sm font-medium text-zinc-300">
             {navLinks.map((nav) => (
               <a
                 key={nav.href}
                 href={nav.href}
-                onClick={() => setMobileNavOpen(false)}
+                onClick={(e) => handleNavClick(e, nav)}
                 className="py-1.5 hover:text-[#E5C158]"
               >
                 {nav.label}
@@ -487,6 +621,128 @@ export const LoginView: React.FC<LoginViewProps> = ({
         )}
       </header>
 
+      {(publicRoute === '/syarat-ketentuan' || publicRoute === '/kebijakan-privasi') ? (
+        <main className="max-w-4xl mx-auto px-4 sm:px-6 py-12 sm:py-16 space-y-8">
+          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-zinc-800 pb-6">
+            <div>
+              <nav aria-label="Breadcrumb" className="text-xs text-zinc-400 flex items-center gap-2 mb-3">
+                <a
+                  href="/"
+                  onClick={(e) => navigatePublicRoute(e, '/')}
+                  className="hover:text-[#E5C158]"
+                >
+                  Beranda
+                </a>
+                <span aria-hidden="true">/</span>
+                <span className="text-[#E5C158]">
+                  {publicRoute === '/syarat-ketentuan' ? 'Syarat & Ketentuan' : 'Kebijakan Privasi'}
+                </span>
+              </nav>
+              <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-zinc-50">
+                {publicRoute === '/syarat-ketentuan'
+                  ? `Syarat & Ketentuan — ${company.name}`
+                  : `Kebijakan Privasi — ${company.name}`}
+              </h1>
+              <p className="mt-2 text-sm text-zinc-400">
+                Ketentuan resmi tata kelola layanan, transaksi pembayaran, dan perlindungan data perusahaan.
+              </p>
+            </div>
+            <a
+              href="/"
+              onClick={(e) => navigatePublicRoute(e, '/')}
+              className="rounded-lg border border-zinc-700 bg-zinc-900 px-4 py-2 text-xs font-medium text-zinc-200 hover:border-[#D4AF37]/60 hover:text-[#E5C158] whitespace-nowrap"
+            >
+              &larr; Kembali ke Beranda
+            </a>
+          </div>
+
+          {publicRoute === '/syarat-ketentuan' ? (
+            <article className="space-y-6 text-sm text-zinc-300 leading-relaxed">
+              <section className="rounded-2xl border border-zinc-800 bg-zinc-900/70 p-6 space-y-3">
+                <h2 className="text-base font-semibold text-[#E5C158]">1. Ruang Lingkup Layanan</h2>
+                <p>
+                  {company.name} menyediakan layanan infrastruktur cloud, integrasi sistem penagihan
+                  elektronik, serta pengadaan perangkat keras korporasi yang diatur melalui perjanjian
+                  kerjasama atau Surat Perintah Kerja (SPK) resmi.
+                </p>
+              </section>
+              <section className="rounded-2xl border border-zinc-800 bg-zinc-900/70 p-6 space-y-3">
+                <h2 className="text-base font-semibold text-[#E5C158]">2. Penagihan &amp; Pembayaran Resmi</h2>
+                <p>
+                  Seluruh faktur resmi diterbitkan oleh {company.name} melalui portal terverifikasi dan
+                  mendukung kanal pembayaran Virtual Account, QRIS, maupun transfer antarbank sesuai rincian
+                  pada faktur terkait.
+                </p>
+              </section>
+              <section className="rounded-2xl border border-zinc-800 bg-zinc-900/70 p-6 space-y-3">
+                <h2 className="text-base font-semibold text-[#E5C158]">3. Keabsahan Dokumen PKWT, SK &amp; BAST</h2>
+                <p>
+                  Setiap kontrak karyawan, Surat Keputusan Pengangkatan, dan Berita Acara Serah Terima Barang
+                  dilengkapi kode QR serta sidik jari digital yang keasliannya dapat diverifikasi di halaman{' '}
+                  <a
+                    href="/verifikasi"
+                    onClick={(e) => {
+                      if (!previewCompany && onOpenVerify) {
+                        e.preventDefault();
+                        onOpenVerify('');
+                      }
+                    }}
+                    className="text-[#E5C158] underline"
+                  >
+                    Verifikasi Dokumen Resmi
+                  </a>.
+                </p>
+              </section>
+              <section className="rounded-2xl border border-zinc-800 bg-zinc-900/70 p-6 space-y-3">
+                <h2 className="text-base font-semibold text-[#E5C158]">4. Kontak Legal &amp; Pertanyaan</h2>
+                <p>
+                  Untuk korespondensi hukum atau klarifikasi syarat layanan, hubungi{' '}
+                  <a href={`mailto:${company.email}`} className="text-[#E5C158] underline">
+                    {company.email}
+                  </a>{' '}
+                  atau telepon{' '}
+                  <a href={`tel:${telHref}`} className="text-[#E5C158] underline tabular-nums">
+                    {company.phone}
+                  </a>.
+                </p>
+              </section>
+            </article>
+          ) : (
+            <article className="space-y-6 text-sm text-zinc-300 leading-relaxed">
+              <section className="rounded-2xl border border-zinc-800 bg-zinc-900/70 p-6 space-y-3">
+                <h2 className="text-base font-semibold text-[#E5C158]">1. Pengumpulan &amp; Penggunaan Data</h2>
+                <p>
+                  {company.name} hanya mengumpulkan informasi kontak bisnis, identitas perwakilan klien,
+                  serta catatan administrasi yang diperlukan untuk penagihan, pengiriman proyek, dan
+                  kepatuhan hukum perpajakan maupun ketenagakerjaan Indonesia.
+                </p>
+              </section>
+              <section className="rounded-2xl border border-zinc-800 bg-zinc-900/70 p-6 space-y-3">
+                <h2 className="text-base font-semibold text-[#E5C158]">2. Keamanan Sistem &amp; Akses Terbatas</h2>
+                <p>
+                  Seluruh akses dashboard operasional dilindungi otentikasi berbasis peran (RBAC), sesi
+                  terenkripsi, serta pencatatan riwayat dokumen yang tidak mengekspos data internal kepada
+                  pihak yang tidak berwenang.
+                </p>
+              </section>
+              <section className="rounded-2xl border border-zinc-800 bg-zinc-900/70 p-6 space-y-3">
+                <h2 className="text-base font-semibold text-[#E5C158]">3. Penyimpanan &amp; Permintaan Data</h2>
+                <p>
+                  Klien atau pemangku kepentingan dapat mengajukan permintaan pembaruan atau klarifikasi data
+                  melalui email resmi{' '}
+                  <a href={`mailto:${company.email}`} className="text-[#E5C158] underline">
+                    {company.email}
+                  </a>{' '}
+                  atau telepon{' '}
+                  <a href={`tel:${telHref}`} className="text-[#E5C158] underline tabular-nums">
+                    {company.phone}
+                  </a>.
+                </p>
+              </section>
+            </article>
+          )}
+        </main>
+      ) : (
       <main>
         {/* 1. Hero Section */}
         <section id="beranda" className="bg-zinc-950 border-b border-zinc-800">
@@ -525,7 +781,8 @@ export const LoginView: React.FC<LoginViewProps> = ({
                   </button>
                   {company.showContactSection && (
                     <a
-                      href="#kontak"
+                      href="/kontak"
+                      onClick={(e) => navigatePublicRoute(e, '/kontak', 'kontak')}
                       className="inline-flex items-center gap-2 rounded-lg border border-zinc-700 bg-zinc-900 px-5 py-3 text-sm font-medium text-zinc-100 hover:border-[#D4AF37]/60 hover:text-[#E5C158] transition-colors whitespace-nowrap shrink-0"
                     >
                       <span>Jadwalkan Konsultasi</span>
@@ -828,11 +1085,21 @@ export const LoginView: React.FC<LoginViewProps> = ({
                     </div>
                     <div className="flex items-center gap-3">
                       <Phone className="w-4 h-4 text-[#E5C158] shrink-0" />
-                      <span className="tabular-nums">{company.phone}</span>
+                      <a
+                        href={`tel:${telHref}`}
+                        className="tabular-nums hover:text-[#E5C158] hover:underline"
+                      >
+                        {company.phone}
+                      </a>
                     </div>
                     <div className="flex items-center gap-3">
                       <Mail className="w-4 h-4 text-[#E5C158] shrink-0" />
-                      <span>{company.email}</span>
+                      <a
+                        href={`mailto:${company.email}`}
+                        className="hover:text-[#E5C158] hover:underline break-all"
+                      >
+                        {company.email}
+                      </a>
                     </div>
                     {showWhatsAppBalloon && (
                       <div className="flex items-center gap-3 pt-1">
@@ -986,11 +1253,12 @@ export const LoginView: React.FC<LoginViewProps> = ({
           </section>
         )}
       </main>
+      )}
 
       {/* Quiet Footer */}
       <footer className="bg-[#050507] text-zinc-300 border-t border-zinc-800">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-10 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
-          <div className="space-y-1.5 max-w-md">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-10 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6">
+          <div className="space-y-2 max-w-md">
             <div className="flex items-center gap-2.5 text-zinc-50 font-semibold">
               {company.logoDataUrl ? (
                 <img
@@ -1005,27 +1273,76 @@ export const LoginView: React.FC<LoginViewProps> = ({
               <span>{company.name}</span>
             </div>
             <p className="text-xs text-zinc-400 leading-relaxed">
-              {company.address} · {company.email}
+              {company.address}
             </p>
+            <div className="flex flex-wrap items-center gap-3 text-xs text-zinc-400">
+              <a href={`mailto:${company.email}`} className="hover:text-[#E5C158] hover:underline">
+                {company.email}
+              </a>
+              <span aria-hidden="true">·</span>
+              <a href={`tel:${telHref}`} className="hover:text-[#E5C158] hover:underline tabular-nums">
+                {company.phone}
+              </a>
+            </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-6 text-xs text-zinc-400">
-            {navLinks.map((nav) => (
+          <div className="flex flex-col items-start lg:items-end gap-3">
+            <div className="flex flex-wrap items-center gap-5 text-xs text-zinc-400">
+              {navLinks.map((nav) => (
+                <a
+                  key={nav.href}
+                  href={nav.href}
+                  onClick={(e) => handleNavClick(e, nav)}
+                  className="hover:text-[#E5C158] transition-colors whitespace-nowrap"
+                >
+                  {nav.label}
+                </a>
+              ))}
               <a
-                key={nav.href}
-                href={nav.href}
+                href="/syarat-ketentuan"
+                onClick={(e) => navigatePublicRoute(e, '/syarat-ketentuan')}
                 className="hover:text-[#E5C158] transition-colors whitespace-nowrap"
               >
-                {nav.label}
+                Syarat &amp; Ketentuan
               </a>
-            ))}
-            <button
-              type="button"
-              onClick={() => setLoginModalOpen(true)}
-              className="text-[#E5C158] font-semibold hover:underline whitespace-nowrap"
-            >
-              Masuk Portal
-            </button>
+              <a
+                href="/kebijakan-privasi"
+                onClick={(e) => navigatePublicRoute(e, '/kebijakan-privasi')}
+                className="hover:text-[#E5C158] transition-colors whitespace-nowrap"
+              >
+                Kebijakan Privasi
+              </a>
+              <button
+                type="button"
+                onClick={() => setLoginModalOpen(true)}
+                className="text-[#E5C158] font-semibold hover:underline whitespace-nowrap"
+              >
+                Masuk Portal
+              </button>
+            </div>
+            {company.socialLinks.length > 0 && (
+              <div className="flex flex-wrap items-center gap-4 text-[11px] text-zinc-500">
+                {company.socialLinks.map((url) => {
+                  let label = url;
+                  try {
+                    label = new URL(url).hostname.replace(/^www\./, '');
+                  } catch {
+                    label = url;
+                  }
+                  return (
+                    <a
+                      key={url}
+                      href={url}
+                      target="_blank"
+                      rel="me noopener noreferrer"
+                      className="hover:text-[#E5C158] transition-colors"
+                    >
+                      {label}
+                    </a>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </div>
         <div className="border-t border-zinc-900">
@@ -1033,7 +1350,15 @@ export const LoginView: React.FC<LoginViewProps> = ({
             <span>
               &copy; {new Date().getFullYear()} {company.name}. Hak cipta dilindungi undang-undang.
             </span>
-            <span>{company.footerNote}</span>
+            <div className="flex flex-wrap items-center gap-4">
+              <a href="/llms.txt" className="hover:text-[#E5C158]">
+                llms.txt
+              </a>
+              <a href="/sitemap.xml" className="hover:text-[#E5C158]">
+                sitemap.xml
+              </a>
+              <span>{company.footerNote}</span>
+            </div>
           </div>
         </div>
       </footer>

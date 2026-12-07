@@ -1520,6 +1520,78 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               )}
           </div>
 
+          {/* 7. Tautan Profil Eksternal (JSON-LD sameAs) & AI Agent Endpoints */}
+          <div className="border-t border-slate-200 pt-5 space-y-4">
+            <div className="flex items-center gap-2">
+              <Globe className="w-4 h-4 text-blue-700" />
+              <h3 className="text-sm font-semibold text-slate-900">
+                7. Tautan Profil Eksternal (Schema sameAs) &amp; Kesiapan AI Agent
+              </h3>
+            </div>
+            <p className="text-xs text-slate-600">
+              Tautan media sosial/direktori resmi perusahaan otomatis dimasukkan ke footer publik dan
+              structured data JSON-LD <code className="bg-slate-100 px-1 rounded">sameAs</code> agar
+              mesin pencari &amp; AI agent dapat memverifikasi identitas entitas perusahaan.
+            </p>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1.5">
+                Daftar URL Profil Resmi (satu URL per baris, https://...)
+              </label>
+              <textarea
+                rows={3}
+                value={(company.socialLinks || []).join('\n')}
+                onChange={(e) => {
+                  const list = e.target.value
+                    .split(/\r?\n/)
+                    .map((line) => line.trim())
+                    .filter(Boolean);
+                  setCompany({ ...company, socialLinks: list });
+                }}
+                placeholder={
+                  'https://www.linkedin.com/company/samztekno\nhttps://www.instagram.com/samztekno\nhttps://github.com/samztekno'
+                }
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs font-mono"
+              />
+            </div>
+
+            <div className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-xs text-slate-700 flex flex-wrap items-center gap-3">
+              <span className="font-medium text-slate-900">Endpoint AI Agent Aktif:</span>
+              <a
+                href="/robots.txt"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-blue-700 hover:underline font-mono"
+              >
+                /robots.txt
+              </a>
+              <a
+                href="/sitemap.xml"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-blue-700 hover:underline font-mono"
+              >
+                /sitemap.xml
+              </a>
+              <a
+                href="/llms.txt"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-blue-700 hover:underline font-mono"
+              >
+                /llms.txt
+              </a>
+              <a
+                href="/.well-known/mcp/server-card.json"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-blue-700 hover:underline font-mono"
+              >
+                /.well-known/mcp/server-card.json
+              </a>
+            </div>
+          </div>
+
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-4">
             <button
               type="button"

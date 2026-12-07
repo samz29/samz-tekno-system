@@ -146,6 +146,11 @@ const DEFAULT_SETTINGS: AppSettingsPublic = {
     bankName: 'Bank Mandiri',
     bankAccountNumber: '102-000-8841-920',
     bankAccountName: 'PT Nusantara Digital Karya',
+    socialLinks: [
+      'https://www.linkedin.com/company/samztekno',
+      'https://www.instagram.com/samztekno',
+      'https://github.com/samztekno',
+    ],
   },
 };
 
@@ -238,7 +243,12 @@ export default function App() {
   const [publicVerifyCode, setPublicVerifyCode] = useState<string | null>(() => {
     if (typeof window === 'undefined') return null;
     const params = new URLSearchParams(window.location.search);
-    return params.has('verify') ? params.get('verify') || '' : null;
+    if (params.has('verify')) return params.get('verify') || '';
+    const normPath = window.location.pathname.replace(/\/+$/, '').toLowerCase();
+    if (normPath === '/verifikasi' || normPath === '/verify') {
+      return '';
+    }
+    return null;
   });
   const [verifyModalCode, setVerifyModalCode] = useState<string | null>(null);
   const [payrollModalOpen, setPayrollModalOpen] = useState(false);
@@ -1431,10 +1441,15 @@ export default function App() {
         standalone={true}
         onBack={() => {
           setPublicVerifyCode(null);
-          if (typeof window !== 'undefined' && window.location.search.includes('verify=')) {
-            const url = new URL(window.location.href);
-            url.searchParams.delete('verify');
-            window.history.replaceState({}, '', url.toString());
+          if (typeof window !== 'undefined') {
+            const normPath = window.location.pathname.replace(/\/+$/, '').toLowerCase();
+            if (
+              window.location.search.includes('verify=') ||
+              normPath === '/verifikasi' ||
+              normPath === '/verify'
+            ) {
+              window.history.replaceState({}, '', '/');
+            }
           }
         }}
       />
@@ -1453,7 +1468,15 @@ export default function App() {
     return (
       <LoginView
         onLogin={handleLogin}
-        onOpenVerify={(code) => setPublicVerifyCode(code ?? '')}
+        onOpenVerify={(code) => {
+          if (typeof window !== 'undefined') {
+            const nextUrl = code
+              ? `/verifikasi?verify=${encodeURIComponent(code)}`
+              : '/verifikasi';
+            window.history.pushState({}, '', nextUrl);
+          }
+          setPublicVerifyCode(code ?? '');
+        }}
       />
     );
   }

@@ -25,6 +25,24 @@ import {
   type VapidConfig,
 } from './server/db.ts';
 import {
+  buildMcpServerCard,
+  getPublicCompanySnapshot,
+  handleMcpRpcRequest,
+  injectAgentReadyHtml,
+  normalizePathname,
+  renderLlmsTxt,
+  renderNotFoundResponse,
+  renderPageMarkdown,
+  renderRobotsTxt,
+  renderSitemapXml,
+  resolveMarkdownFileRoute,
+  resolvePublicRoute,
+  resolveSiteBaseUrl,
+  sanitizeSocialLinks,
+  setDiscoveryHeaders,
+  wantsMarkdown,
+} from './server/agentReady.ts';
+import {
   registerSseClient,
   broadcastEvent,
   createAndBroadcastNotification,
@@ -988,6 +1006,7 @@ async function startServer() {
         whatsappDefaultMessage:
           rawCompany?.whatsappDefaultMessage ||
           'Halo tim, saya ingin berkonsultasi mengenai layanan dan penawaran perusahaan.',
+        socialLinks: sanitizeSocialLinks(rawCompany?.socialLinks),
       },
       services: activeProducts,
       highlights: {
@@ -2969,6 +2988,9 @@ async function startServer() {
           'Halo tim, saya ingin berkonsultasi mengenai layanan dan penawaran perusahaan.',
         400
       ),
+      socialLinks: Array.isArray(body.socialLinks)
+        ? sanitizeSocialLinks(body.socialLinks)
+        : sanitizeSocialLinks(existing.socialLinks),
     };
 
     setSetting('company', updated);
@@ -3028,6 +3050,62 @@ async function startServer() {
     }
   });
 
+  // --- Agent-Ready Discovery, Sitemap, Robots, llms.txt, Markdown & MCP ---
+  app.get('/robots.txt', (req, res) => {
+    const baseUrl = resolveSiteBaseUrl(req);
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    res.type('text/plain; charset=utf-8').send(renderRobotsTxt(baseUrl));
+  });
+
+  app.get('/sitemap.xml', (req, res) => {
+    const baseUrl = resolveSiteBaseUrl(req);
+    const snap = getPublicCompanySnapshot();
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    res.type('application/xml; charset=utf-8').send(renderSitemapXml(baseUrl, snap));
+  });
+
+  app.get('/llms.txt', (req, res) => {
+    const baseUrl = resolveSiteBaseUrl(req);
+    const snap = getPublicCompanySnapshot();
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    res.type('text/plain; charset=utf-8').send(renderLlmsTxt(baseUrl, snap));
+  });
+
+  app.get('/.well-known/mcp/server-card.json', (req, res) => {
+    const baseUrl = resolveSiteBaseUrl(req);
+    const snap = getPublicCompanySnapshot();
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    res.json(buildMcpServerCard(baseUrl, snap));
+  });
+
+  app.get('/api/mcp', (req, res) => {
+    const baseUrl = resolveSiteBaseUrl(req);
+    const snap = getPublicCompanySnapshot();
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.json(buildMcpServerCard(baseUrl, snap));
+  });
+
+  app.post('/api/mcp', (req, res) => {
+    const baseUrl = resolveSiteBaseUrl(req);
+    const snap = getPublicCompanySnapshot();
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    handleMcpRpcRequest(req, res, baseUrl, snap);
+  });
+
+  app.get('/*.md', (req, res) => {
+    const baseUrl = resolveSiteBaseUrl(req);
+    const snap = getPublicCompanySnapshot();
+    const mdRoute = resolveMarkdownFileRoute(req.path);
+    if (!mdRoute) {
+      renderNotFoundResponse(req, res, baseUrl, snap);
+      return;
+    }
+    setDiscoveryHeaders(res, mdRoute, baseUrl);
+    res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+    res.type('text/markdown; charset=utf-8').send(renderPageMarkdown(mdRoute, baseUrl, snap));
+  });
+
   // Return clean JSON 404 for unknown API endpoints
   app.all('/api/*', (_req, res) => {
     res.status(404).json({ ok: false, message: 'Endpoint API tidak ditemukan.' });
@@ -3055,6 +3133,30 @@ async function startServer() {
 
   // --- Vite Dev Middleware / Production Static Serving ---
   const appRoot = resolveAppRoot();
+  const isDevStaticOrViteAsset = (reqPath: string): boolean => {
+    const clean = normalizePathname(reqPath);
+    if (
+      clean.startsWith('/@') ||
+      clean.startsWith('/src/') ||
+      clean.startsWith('/node_modules/') ||
+      clean.startsWith('/assets/') ||
+      clean.startsWith('/api/') ||
+      clean.startsWith('/.well-known/') ||
+      clean.startsWith('/.vite/')
+    ) {
+      return true;
+    }
+    if (
+      clean !== '/index.html' &&
+      /\.(js|mjs|ts|tsx|css|map|png|jpg|jpeg|webp|svg|ico|woff|woff2|webmanifest|json|txt|xml)$/i.test(
+        clean
+      )
+    ) {
+      return true;
+    }
+    return false;
+  };
+
   if (process.env.NODE_ENV !== 'production') {
     process.env.DISABLE_HMR = 'true';
     const { createServer: createViteServer } = await import('vite');
@@ -3127,6 +3229,44 @@ export function injectQuery(url) {
 export class ErrorOverlay {}
 `);
     });
+
+    // Server-rendered semantic HTML, Markdown negotiation, Link headers & real 404 before Vite SPA catch-all
+    app.use(async (req, res, next) => {
+      if (req.method !== 'GET' && req.method !== 'HEAD') {
+        next();
+        return;
+      }
+      if (isDevStaticOrViteAsset(req.path)) {
+        next();
+        return;
+      }
+      const baseUrl = resolveSiteBaseUrl(req);
+      const snap = getPublicCompanySnapshot();
+      const routePath = resolvePublicRoute(req.path);
+
+      if (!routePath) {
+        renderNotFoundResponse(req, res, baseUrl, snap);
+        return;
+      }
+
+      setDiscoveryHeaders(res, routePath, baseUrl);
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+
+      if (wantsMarkdown(req)) {
+        res.status(200).type('text/markdown; charset=utf-8').send(renderPageMarkdown(routePath, baseUrl, snap));
+        return;
+      }
+
+      try {
+        const rawHtml = fs.readFileSync(path.join(appRoot, 'index.html'), 'utf-8');
+        const transformed = await vite.transformIndexHtml(req.originalUrl, rawHtml);
+        const enriched = injectAgentReadyHtml(transformed, routePath, baseUrl, snap);
+        res.status(200).type('text/html; charset=utf-8').send(enriched);
+      } catch (err) {
+        next(err);
+      }
+    });
+
     app.use(vite.middlewares);
   } else {
     const distDir = path.join(appRoot, 'dist');
@@ -3160,6 +3300,7 @@ export class ErrorOverlay {}
 
     app.use(
       express.static(distDir, {
+        index: false,
         setHeaders: (res, filePath) => {
           const base = path.basename(filePath);
           if (base === 'index.html' || base === 'sw.js' || base === 'manifest.webmanifest') {
@@ -3170,31 +3311,63 @@ export class ErrorOverlay {}
     );
 
     app.get('*', (req, res) => {
-      if (/\.(js|mjs|ts|tsx|css|map|png|jpg|jpeg|webp|svg|ico|woff|woff2|webmanifest|json)$/i.test(req.path)) {
+      const baseUrl = resolveSiteBaseUrl(req);
+      const snap = getPublicCompanySnapshot();
+
+      if (
+        req.path !== '/index.html' &&
+        /\.(js|mjs|ts|tsx|css|map|png|jpg|jpeg|webp|svg|ico|woff|woff2|webmanifest|json|txt|xml)$/i.test(
+          req.path
+        )
+      ) {
         res.status(404).type('text/plain').send('Not found');
         return;
       }
-      if (!fs.existsSync(distIndex)) {
-        res.setHeader('Cache-Control', 'no-store');
-        res.status(200).type('text/html').send(`<!doctype html>
-<html lang="id">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <meta http-equiv="refresh" content="3" />
-  <title>Menyiapkan FakturaFlow...</title>
-</head>
-<body style="font-family:system-ui,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;background:#f8fafc;color:#0f172a;">
-  <div style="text-align:center;padding:24px;max-width:420px;">
-    <h1 style="font-size:18px;margin:0 0 8px;">Menyiapkan Aplikasi...</h1>
-    <p style="font-size:14px;color:#475569;margin:0;">${backgroundBuildError ? `Terjadi kendala build: ${backgroundBuildError}` : 'Halaman akan termuat otomatis dalam beberapa detik.'}</p>
-  </div>
-</body>
-</html>`);
+
+      const routePath = resolvePublicRoute(req.path);
+      if (!routePath) {
+        renderNotFoundResponse(req, res, baseUrl, snap);
         return;
       }
+
+      setDiscoveryHeaders(res, routePath, baseUrl);
       res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
-      res.sendFile(distIndex);
+
+      if (wantsMarkdown(req)) {
+        res.status(200).type('text/markdown; charset=utf-8').send(renderPageMarkdown(routePath, baseUrl, snap));
+        return;
+      }
+
+      if (!fs.existsSync(distIndex)) {
+        res.status(200).type('text/html; charset=utf-8').send(
+          injectAgentReadyHtml(
+            `<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <meta http-equiv="refresh" content="3" />
+  <title>${snap.company.name}</title>
+  <meta name="description" content="${snap.company.tagline}" />
+  <meta property="og:title" content="${snap.company.name}" />
+  <meta property="og:description" content="${snap.company.tagline}" />
+</head>
+<body style="font-family:system-ui,sans-serif;background:#09090b;color:#f4f4f5;margin:0;padding:32px;">
+  <div id="root"></div>
+  <p style="font-size:13px;color:#a1a1aa;">${backgroundBuildError ? `Kendala build: ${backgroundBuildError}` : 'Menyiapkan antarmuka interaktif...'}</p>
+</body>
+</html>`,
+            routePath,
+            baseUrl,
+            snap
+          )
+        );
+        return;
+      }
+
+      const rawDistHtml = fs.readFileSync(distIndex, 'utf-8');
+      const enriched = injectAgentReadyHtml(rawDistHtml, routePath, baseUrl, snap);
+      res.status(200).type('text/html; charset=utf-8').send(enriched);
     });
   }
 

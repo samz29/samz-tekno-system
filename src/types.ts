@@ -172,6 +172,7 @@ export interface CompanyProfile {
   whatsappLabel?: string;
   whatsappGreeting?: string;
   whatsappDefaultMessage?: string;
+  socialLinks?: string[];
 }
 
 export interface PublicCompanyProfilePayload {
@@ -204,6 +205,7 @@ export interface PublicCompanyProfilePayload {
     whatsappLabel: string;
     whatsappGreeting: string;
     whatsappDefaultMessage: string;
+    socialLinks: string[];
   };
   services: Array<{
     id: string;

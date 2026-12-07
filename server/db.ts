@@ -548,6 +548,7 @@ export interface CompanyInternalConfig {
   whatsappLabel?: string;
   whatsappGreeting?: string;
   whatsappDefaultMessage?: string;
+  socialLinks?: string[];
 }
 
 export interface VapidConfig {
@@ -681,6 +682,11 @@ export function ensureInitialData(): void {
         'Halo! Ada yang bisa kami bantu terkait layanan korporasi, penawaran proyek, atau verifikasi dokumen?',
       whatsappDefaultMessage:
         'Halo tim, saya ingin berkonsultasi mengenai layanan dan penawaran perusahaan.',
+      socialLinks: [
+        'https://www.linkedin.com/company/samztekno',
+        'https://www.instagram.com/samztekno',
+        'https://github.com/samztekno',
+      ],
     });
   }
 
