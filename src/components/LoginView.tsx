@@ -1288,29 +1288,58 @@ export const LoginView: React.FC<LoginViewProps> = ({
 
           <div className="flex flex-col items-start lg:items-end gap-3">
             <div className="flex flex-wrap items-center gap-5 text-xs text-zinc-400">
-              {navLinks.map((nav) => (
+              <a
+                href="/about"
+                onClick={(e) => navigatePublicRoute(e, '/tentang', 'tentang')}
+                className="hover:text-[#E5C158] transition-colors whitespace-nowrap"
+              >
+                Tentang (About)
+              </a>
+              {company.showServicesSection && (
                 <a
-                  key={nav.href}
-                  href={nav.href}
-                  onClick={(e) => handleNavClick(e, nav)}
+                  href="/layanan"
+                  onClick={(e) => navigatePublicRoute(e, '/layanan', 'layanan')}
                   className="hover:text-[#E5C158] transition-colors whitespace-nowrap"
                 >
-                  {nav.label}
+                  Layanan
                 </a>
-              ))}
+              )}
+              {company.showContactSection && (
+                <a
+                  href="/contact"
+                  onClick={(e) => navigatePublicRoute(e, '/kontak', 'kontak')}
+                  className="hover:text-[#E5C158] transition-colors whitespace-nowrap"
+                >
+                  Kontak (Contact)
+                </a>
+              )}
+              {company.showVerifySection && (
+                <a
+                  href="/verifikasi"
+                  onClick={(e) => {
+                    if (!previewCompany && onOpenVerify) {
+                      e.preventDefault();
+                      onOpenVerify('');
+                    }
+                  }}
+                  className="hover:text-[#E5C158] transition-colors whitespace-nowrap"
+                >
+                  Verifikasi
+                </a>
+              )}
               <a
-                href="/syarat-ketentuan"
+                href="/terms"
                 onClick={(e) => navigatePublicRoute(e, '/syarat-ketentuan')}
                 className="hover:text-[#E5C158] transition-colors whitespace-nowrap"
               >
-                Syarat &amp; Ketentuan
+                Syarat &amp; Ketentuan (Terms)
               </a>
               <a
-                href="/kebijakan-privasi"
+                href="/privacy"
                 onClick={(e) => navigatePublicRoute(e, '/kebijakan-privasi')}
                 className="hover:text-[#E5C158] transition-colors whitespace-nowrap"
               >
-                Kebijakan Privasi
+                Kebijakan Privasi (Privacy)
               </a>
               <button
                 type="button"

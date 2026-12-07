@@ -73,6 +73,8 @@ const ROUTE_ALIAS_MAP: Record<string, PublicPageRoute> = {
   '/contact': '/kontak',
   '/syarat-ketentuan': '/syarat-ketentuan',
   '/terms': '/syarat-ketentuan',
+  '/terms-of-service': '/syarat-ketentuan',
+  '/legal': '/syarat-ketentuan',
   '/kebijakan-privasi': '/kebijakan-privasi',
   '/privacy': '/kebijakan-privasi',
   '/verifikasi': '/verifikasi',
@@ -90,6 +92,7 @@ const MARKDOWN_ALIAS_MAP: Record<string, PublicPageRoute> = {
   '/contact.md': '/kontak',
   '/syarat-ketentuan.md': '/syarat-ketentuan',
   '/terms.md': '/syarat-ketentuan',
+  '/legal.md': '/syarat-ketentuan',
   '/kebijakan-privasi.md': '/kebijakan-privasi',
   '/privacy.md': '/kebijakan-privasi',
   '/verifikasi.md': '/verifikasi',
@@ -637,11 +640,11 @@ function renderSemanticBodyHtml(
   <p>${escapeHtml(c.name)} — ${escapeHtml(c.address)}</p>
   <p>Email: <a href="mailto:${escapeHtml(c.email)}">${escapeHtml(c.email)}</a> | Telepon: <a href="tel:${escapeHtml(telHref)}">${escapeHtml(c.phone)}</a>${waDigits ? ` | <a href="https://wa.me/${escapeHtml(waDigits)}">WhatsApp Resmi</a>` : ''}</p>
   <p>
-    <a href="/tentang">Tentang Kami</a> |
+    <a href="/about">Tentang Kami (About)</a> |
     <a href="/layanan">Layanan</a> |
-    <a href="/kontak">Kontak</a> |
-    <a href="/syarat-ketentuan">Syarat &amp; Ketentuan</a> |
-    <a href="/kebijakan-privasi">Kebijakan Privasi</a> |
+    <a href="/contact">Hubungi Kami (Contact)</a> |
+    <a href="/terms">Syarat &amp; Ketentuan (Terms)</a> |
+    <a href="/privacy">Kebijakan Privasi (Privacy)</a> |
     <a href="/verifikasi">Verifikasi Dokumen</a>
   </p>
   <p>Profil Resmi: ${c.socialLinks
@@ -887,11 +890,11 @@ export function renderPageMarkdown(
     '',
     '## Navigasi & Legal',
     `- [Beranda](${baseUrl}/)`,
-    `- [Tentang Kami](${baseUrl}/tentang)`,
+    `- [Tentang Kami / About](${baseUrl}/about)`,
     `- [Layanan & Harga](${baseUrl}/layanan)`,
-    `- [Kontak Perusahaan](${baseUrl}/kontak)`,
-    `- [Syarat & Ketentuan](${baseUrl}/syarat-ketentuan)`,
-    `- [Kebijakan Privasi](${baseUrl}/kebijakan-privasi)`,
+    `- [Hubungi Kami / Contact](${baseUrl}/contact)`,
+    `- [Syarat & Ketentuan / Terms](${baseUrl}/terms)`,
+    `- [Kebijakan Privasi / Privacy](${baseUrl}/privacy)`,
     `- [Verifikasi Dokumen Resmi](${baseUrl}/verifikasi)`,
     `- [Ringkasan LLM (llms.txt)](${baseUrl}/llms.txt)`,
   ].join('\n');
@@ -1048,10 +1051,14 @@ export function renderRobotsTxt(baseUrl: string): string {
     'Content-Signal: search=yes, ai-input=yes, ai-train=no',
     'Allow: /',
     'Allow: /tentang',
+    'Allow: /about',
     'Allow: /layanan',
     'Allow: /kontak',
+    'Allow: /contact',
     'Allow: /syarat-ketentuan',
+    'Allow: /terms',
     'Allow: /kebijakan-privasi',
+    'Allow: /privacy',
     'Allow: /verifikasi',
     'Allow: /llms.txt',
     'Allow: /.well-known/mcp/server-card.json',
