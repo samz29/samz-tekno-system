@@ -818,7 +818,12 @@ ${footerHtml}`;
     </ul>
   </section>
   <section>
-    <h2>Kontak Resmi Perusahaan</h2>
+    <h2>Verifikasi Dokumen &amp; Kontak Resmi</h2>
+    <form method="GET" action="/verifikasi" toolname="verify_document" tooldescription="Verify authenticity of PKWT employment contract, SK appointment decree, or BAST handover document by code.">
+      <label for="ssr-verify-code">Kode Verifikasi Dokumen</label>
+      <input id="ssr-verify-code" type="text" name="verify" placeholder="FF-BAST-2026-..." />
+      <button type="submit">Verifikasi Dokumen</button>
+    </form>
     <address>
       <p>Alamat: ${escapeHtml(c.address)}</p>
       <p>Email: <a href="mailto:${escapeHtml(c.email)}">${escapeHtml(c.email)}</a></p>

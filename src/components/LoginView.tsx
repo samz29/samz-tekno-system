@@ -1055,9 +1055,16 @@ export const LoginView: React.FC<LoginViewProps> = ({
                       Bukti Serah Terima Barang (BAST) yang diterbitkan {company.name}.
                     </p>
 
-                    <form onSubmit={handleVerifySubmit} className="space-y-3">
+                    <form
+                      onSubmit={handleVerifySubmit}
+                      toolname="verify_document"
+                      tooldescription="Periksa keaslian kontrak kerja (PKWT), Surat Keputusan Pengangkatan (SK), atau Bukti Serah Terima Barang (BAST) yang diterbitkan perusahaan."
+                      className="space-y-3"
+                    >
                       <input
                         type="text"
+                        name="verificationCode"
+                        toolparamdescription="Kode verifikasi atau nomor surat dokumen resmi (contoh: FF-BAST-2026-8E4A21C9)"
                         value={verifyCodeInput}
                         onChange={(e) => setVerifyCodeInput(e.target.value)}
                         placeholder="Contoh: FF-BAST-2026-8E4A21C9 atau FF-SK-..."
@@ -1152,7 +1159,12 @@ export const LoginView: React.FC<LoginViewProps> = ({
                     </div>
                   )}
 
-                  <form onSubmit={handleContactSubmit} className="mt-6 space-y-4">
+                  <form
+                    onSubmit={handleContactSubmit}
+                    toolname="submit_project_inquiry"
+                    tooldescription="Kirimkan permintaan penawaran proyek, konsultasi infrastruktur cloud, atau pertanyaan bisnis resmi ke perusahaan."
+                    className="mt-6 space-y-4"
+                  >
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div>
                         <label className="block text-xs font-medium text-zinc-300 mb-1.5">
@@ -1160,6 +1172,8 @@ export const LoginView: React.FC<LoginViewProps> = ({
                         </label>
                         <input
                           type="text"
+                          name="fullName"
+                          toolparamdescription="Nama lengkap pengirim permintaan"
                           required
                           value={contactFullName}
                           onChange={(e) => setContactFullName(e.target.value)}
@@ -1173,6 +1187,8 @@ export const LoginView: React.FC<LoginViewProps> = ({
                         </label>
                         <input
                           type="text"
+                          name="companyName"
+                          toolparamdescription="Nama perusahaan atau organisasi pengirim"
                           value={contactCompany}
                           onChange={(e) => setContactCompany(e.target.value)}
                           placeholder="PT Mitra Mandiri"
@@ -1185,6 +1201,8 @@ export const LoginView: React.FC<LoginViewProps> = ({
                         </label>
                         <input
                           type="email"
+                          name="email"
+                          toolparamdescription="Alamat email kerja yang valid"
                           required
                           value={contactEmail}
                           onChange={(e) => setContactEmail(e.target.value)}
@@ -1198,6 +1216,8 @@ export const LoginView: React.FC<LoginViewProps> = ({
                         </label>
                         <input
                           type="text"
+                          name="phone"
+                          toolparamdescription="Nomor telepon atau WhatsApp aktif"
                           value={contactPhone}
                           onChange={(e) => setContactPhone(e.target.value)}
                           placeholder="+62 812 0000 0000"
@@ -1212,6 +1232,8 @@ export const LoginView: React.FC<LoginViewProps> = ({
                       </label>
                       <input
                         type="text"
+                        name="subject"
+                        toolparamdescription="Topik atau subjek konsultasi proyek"
                         value={contactSubject}
                         onChange={(e) => setContactSubject(e.target.value)}
                         className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3.5 py-2.5 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-[#D4AF37] focus:outline-none"
@@ -1224,6 +1246,8 @@ export const LoginView: React.FC<LoginViewProps> = ({
                       </label>
                       <textarea
                         rows={4}
+                        name="message"
+                        toolparamdescription="Detail kebutuhan layanan, estimasi jumlah pengguna/perangkat, dan jadwal implementasi"
                         required
                         value={contactMessage}
                         onChange={(e) => setContactMessage(e.target.value)}
